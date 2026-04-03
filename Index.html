@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Trắc nghiệm STEAM Hình nón</title>
+    <script src="https://polyfill.io/v3/polyfill.min.js?features=es6"></script>
+    <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            padding: 0;
+            /* Màu xanh đậm của bảng từ */
+            background-color: #1a4a38; 
+            color: #ffffff;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            /* Căn giữa toàn bộ màn hình laptop */
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            overflow: hidden;
+        }
+        .quiz-container {
+            width: 90%;
+            max-width: 1000px;
+            background: rgba(255, 255, 255, 0.05); /* Lớp nền mờ tạo chiều sâu */
+            padding: 40px;
+            border-radius: 15px;
+            border: 2px solid #2a7a58;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.4);
+            position: relative;
+        }
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 2px dashed #3da976;
+            padding-bottom: 15px;
+            margin-bottom: 30px;
+            font-size: 20px;
+            color: #a8d5ba;
+        }
+        .question-text {
+            font-size: 32px; /* Font to rõ dễ nhìn */
+            font-weight: bold;
+            margin-bottom: 30px;
+            line-height: 1.5;
+            min-height: 100px; /* Giữ khung cố định */
+        }
+        .options-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr; /* Chia 2 cột cho gọn màn hình */
+            gap: 20px;
+        }
+        .option-btn {
+            width: 100%;
+            text-align: left;
+            padding: 20px;
+            font-size: 24px;
+            color: #fff;
+            background-color: #2c7a54;
+            border: 2px solid #3da976;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+        .option-btn:hover:not(:disabled) {
+            background-color: #3da976;
+            transform: translateY(-2px);
+        }
+        .option-btn:disabled {
+            cursor: default;
+        }
+        .correct {
+            background-color: #2ecc71 !important;
+            border-color: #27ae60 !important;
+            box-shadow: 0 0 15px rgba(46, 204, 113, 0.5);
+        }
+        .incorrect {
+            background-color: #e74c3c !important;
+            border-color: #c0392b !important;
+        }
+        .rationale {
+            margin-top: 30px;
+            padding: 20px;
+            font-size: 22px;
+            background-color: rgba(0, 0, 0, 0.3);
+            border-left: 6px solid #f1c40f;
+            display: none;
+            animation: fadeIn 0.5s;
+        }
+        .rationale strong { color: #f1c40f; }
+        .next-btn {
+            margin-top: 30px;
+            padding: 15px 40px;
+            font-size: 24px;
+            font-weight: bold;
+            background-color: #f39c12;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            display: none;
+            float: right;
+            transition: 0.2s;
+        }
+        .next-btn:hover { background-color: #d68910; }
+        .clearfix::after {
+            content: ""; clear: both; display: table;
+        }
+        
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+        /* Màn hình kết thúc */
+        #result-screen { display: none; text-align: center; }
+        #result-screen h2 { font-size: 48px; color: #f1c40f; }
+        #result-screen p { font-size: 28px; }
+        .reload-btn {
+            margin-top: 20px; padding: 15px 40px; font-size: 24px;
+            background-color: #3498db; color: white; border: none; border-radius: 8px; cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+
+<div class="quiz-container clearfix" id="quiz-app">
+   <h2 style="text-align: center; color: #f1c40f; margin-top: 0; text-transform: uppercase; letter-spacing: 2px;">BÀI TẬP TRẮC NGHIỆM VỀ HÌNH NÓN</h2>
+ <div class="header">
+        <span id="question-tracker">Câu 1 / 10</span>
+        <span id="score-tracker">Điểm: 0</span>
+    </div>
+
+    <div id="question-text" class="question-text">Đang tải câu hỏi...</div>
+    
+    <div class="options-grid" id="options-grid">
+        </div>
+
+    <div id="rationale" class="rationale"></div>
+    <button id="next-btn" class="next-btn" onclick="nextQuestion()">Câu tiếp theo ❯</button>
+</div>
+
+<div class="quiz-container" id="result-screen">
+    <h2>Hoàn thành bài tập!</h2>
+    <p>Bạn đã trả lời đúng <strong id="final-score"></strong> trên tổng số 10 câu.</p>
+    <button class="reload-btn" onclick="location.reload()">Làm lại bài</button>
+</div>
+
+<script>
+    // Bộ âm thanh tổng hợp (Web Audio API)
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    
+    function playSound(isCorrect) {
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const oscillator = audioCtx.createOscillator();
+        const gainNode = audioCtx.createGain();
+        
+        oscillator.connect(gainNode);
+        gainNode.connect(audioCtx.destination);
+        
+        if (isCorrect) {
+            // Âm thanh "Ting" (Đúng)
+            oscillator.type = 'sine';
+            oscillator.frequency.setValueAtTime(800, audioCtx.currentTime);
+            oscillator.frequency.exponentialRampToValueAtTime(1200, audioCtx.currentTime + 0.1);
+            gainNode.gain.setValueAtTime(0.3, audioCtx.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.5);
+            oscillator.start();
+            oscillator.stop(audioCtx.currentTime + 0.5);
+        } else {
+            // Âm thanh "Tè" (Sai)
+            oscillator.type = 'sawtooth';
+            oscillator.frequency.setValueAtTime(300, audioCtx.currentTime);
+            oscillator.frequency.exponentialRampToValueAtTime(100, audioCtx.currentTime + 0.3);
+            gainNode.gain.setValueAtTime(0.2, audioCtx.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.4);
+            oscillator.start();
+            oscillator.stop(audioCtx.currentTime + 0.4);
+        }
+    }
+
+    const quizData = [
+        {
+            q: "Khi quay một tam giác vuông một vòng quanh một cạnh góc vuông cố định, ta được hình gì?",
+            options: ["A. Hình trụ", "B. Hình nón", "C. Hình cầu", "D. Hình nón cụt"],
+            ans: 1,
+            rationale: "Cạnh huyền của tam giác vuông khi quay sẽ quét nên mặt xung quanh của hình nón."
+        },
+        {
+            q: "Cho hình nón có bán kính đáy là \\(r\\) và chiều cao là \\(h\\). Công thức tính độ dài đường sinh \\(l\\) là:",
+            options: ["A. \\(l = \\sqrt{r^2 + h^2}\\)", "B. \\(l = r^2 + h^2\\)", "C. \\(l = r + h\\)", "D. \\(l = \\sqrt{r + h}\\)"],
+            ans: 0,
+            rationale: "Đường sinh, chiều cao và bán kính đáy tạo thành một tam giác vuông, áp dụng định lý Pythagore."
+        },
+        {
+            q: "Để làm chiếc nón sinh nhật có chiều cao \\(h = 24\\) cm và bán kính đáy \\(r = 7\\) cm. Độ dài đường sinh là bao nhiêu?",
+            options: ["A. 24 cm", "B. 31 cm", "C. 25 cm", "D. 17 cm"],
+            ans: 2,
+            rationale: "Áp dụng định lý Pythagore: \\(l = \\sqrt{7^2 + 24^2} = \\sqrt{49 + 576} = \\sqrt{625} = 25\\) cm."
+        },
+        {
+            q: "Khi trải phẳng mặt xung quanh của hình nón, ta được một hình quạt tròn. Độ dài cung của hình quạt tròn này sẽ đúng bằng đại lượng nào của hình nón ban đầu?",
+            options: ["A. Đường sinh của nón", "B. Diện tích đáy nón", "C. Bán kính đáy nón", "D. Chu vi đáy nón"],
+            ans: 3,
+            rationale: "Khi cuộn hình quạt lại, đường cung khép kín vừa vặn thành đường tròn đáy của hình nón."
+        },
+        {
+            q: "Công thức tính diện tích xung quanh của hình nón có bán kính đáy \\(r\\) và đường sinh \\(l\\) là:",
+            options: ["A. \\(S_{xq} = 2\\pi r l\\)", "B. \\(S_{xq} = \\pi r^2 l\\)", "C. \\(S_{xq} = \\pi r l\\)", "D. \\(S_{xq} = \\pi r h\\)"],
+            ans: 2,
+            rationale: "Diện tích xung quanh hình nón bằng nửa chu vi đáy nhân với đường sinh."
+        },
+        {
+            q: "Một hình nón có bán kính đáy \\(r = 3\\) cm, độ dài đường sinh \\(l = 5\\) cm. Diện tích xung quanh của hình nón là:",
+            options: ["A. \\(30\\pi\\) cm\\(^2\\)", "B. \\(15\\pi\\) cm\\(^2\\)", "C. \\(12\\pi\\) cm\\(^2\\)", "D. \\(45\\pi\\) cm\\(^2\\)"],
+            ans: 1,
+            rationale: "Áp dụng công thức \\(S_{xq} = \\pi r l = \\pi \\cdot 3 \\cdot 5 = 15\\pi\\) cm\\(^2\\)."
+        },
+        {
+            q: "Công thức tính góc ở tâm \\(n\\) (tính bằng độ) của hình quạt tròn trải từ mặt xung quanh hình nón là:",
+            options: ["A. \\(n = \\frac{180 \\cdot r}{l}\\)", "B. \\(n = \\frac{360 \\cdot r}{l}\\)", "C. \\(n = \\frac{360 \\cdot l}{r}\\)", "D. \\(n = \\frac{180 \\cdot l}{r}\\)"],
+            ans: 1,
+            rationale: "Từ phương trình độ dài cung bằng chu vi đáy, ta rút gọn được công thức này."
+        },
+        {
+            q: "Nếu ta muốn làm nón có bán kính đáy \\(r = 5\\) cm và đường sinh \\(l = 15\\) cm, ta phải cắt hình quạt tròn có góc ở tâm là:",
+            options: ["A. \\(120^\\circ\\)", "B. \\(90^\\circ\\)", "C. \\(150^\\circ\\)", "D. \\(60^\\circ\\)"],
+            ans: 0,
+            rationale: "Thay số vào công thức: \\(\\alpha = \\frac{360 \\cdot 5}{15} = 120^\\circ\\)."
+        },
+        {
+            q: "Công thức tính thể tích của hình nón là:",
+            options: ["A. \\(V = \\pi r^2 h\\)", "B. \\(V = \\frac{1}{3}\\pi r l\\)", "C. \\(V = \\frac{4}{3}\\pi r^3\\)", "D. \\(V = \\frac{1}{3}\\pi r^2 h\\)"],
+            ans: 3,
+            rationale: "Thể tích hình nón bằng một phần ba diện tích đáy nhân với chiều cao."
+        },
+        {
+            q: "Thể tích của một chiếc nón có bán kính đáy \\(r = 4\\) cm và chiều cao \\(h = 9\\) cm là:",
+            options: ["A. \\(144\\pi\\) cm\\(^3\\)", "B. \\(36\\pi\\) cm\\(^3\\)", "C. \\(48\\pi\\) cm\\(^3\\)", "D. \\(12\\pi\\) cm\\(^3\\)"],
+            ans: 2,
+            rationale: "\\(V = \\frac{1}{3}\\pi r^2 h = \\frac{1}{3}\\pi \\cdot 4^2 \\cdot 9 = 48\\pi\\) cm\\(^3\\)."
+        }
+    ];
+
+    let currentQuestionIndex = 0;
+    let score = 0;
+
+    const questionTextObj = document.getElementById('question-text');
+    const optionsGridObj = document.getElementById('options-grid');
+    const rationaleObj = document.getElementById('rationale');
+    const nextBtnObj = document.getElementById('next-btn');
+    const trackerObj = document.getElementById('question-tracker');
+    const scoreObj = document.getElementById('score-tracker');
+
+    function loadQuestion() {
+        const currentQ = quizData[currentQuestionIndex];
+        
+        // Cập nhật text
+        trackerObj.innerText = `Câu ${currentQuestionIndex + 1} / ${quizData.length}`;
+        questionTextObj.innerHTML = currentQ.q;
+        
+        // Tạo nút đáp án
+        optionsGridObj.innerHTML = '';
+        currentQ.options.forEach((opt, index) => {
+            const btn = document.createElement('button');
+            btn.className = 'option-btn';
+            btn.innerHTML = opt;
+            btn.onclick = () => selectAnswer(index, btn);
+            optionsGridObj.appendChild(btn);
+        });
+
+        // Ẩn giải thích và nút Next
+        rationaleObj.style.display = 'none';
+        nextBtnObj.style.display = 'none';
+
+        // Gọi MathJax render lại công thức Toán
+        if (window.MathJax) {
+            MathJax.typesetPromise([questionTextObj, optionsGridObj]).catch((err) => console.log(err.message));
+        }
+    }
+
+    function selectAnswer(selectedIndex, selectedBtn) {
+        const currentQ = quizData[currentQuestionIndex];
+        const allBtns = optionsGridObj.children;
+
+        // Vô hiệu hóa tất cả các nút để không chọn lại
+        for (let btn of allBtns) {
+            btn.disabled = true;
+        }
+
+        // Kiểm tra đúng/sai
+        if (selectedIndex === currentQ.ans) {
+            selectedBtn.classList.add('correct');
+            playSound(true);
+            score++;
+            scoreObj.innerText = `Điểm: ${score}`;
+        } else {
+            selectedBtn.classList.add('incorrect');
+            allBtns[currentQ.ans].classList.add('correct'); // Hiện đáp án đúng
+            playSound(false);
+        }
+
+        // Hiện giải thích và nút Next
+        rationaleObj.innerHTML = `<strong>Giải thích:</strong> ${currentQ.rationale}`;
+        rationaleObj.style.display = 'block';
+        
+        if (window.MathJax) {
+            MathJax.typesetPromise([rationaleObj]);
+        }
+
+        nextBtnObj.style.display = 'block';
+        if (currentQuestionIndex === quizData.length - 1) {
+            nextBtnObj.innerText = "Xem kết quả ❯";
+        }
+    }
+
+    function nextQuestion() {
+        currentQuestionIndex++;
+        if (currentQuestionIndex < quizData.length) {
+            loadQuestion();
+        } else {
+            showResult();
+        }
+    }
+
+    function showResult() {
+        document.getElementById('quiz-app').style.display = 'none';
+        document.getElementById('result-screen').style.display = 'block';
+        document.getElementById('final-score').innerText = score;
+    }
+
+    // Khởi chạy câu đầu tiên
+    loadQuestion();
+</script>
+
+</body>
+</html>
